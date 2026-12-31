@@ -80,7 +80,8 @@ const sfx = (() => {
     toggle() { localStorage.setItem('sound', on() ? 'off' : 'on'); return on(); },
     tick: () => play(() => tone(2400, 1800, .035, { gain: .025, type: 'triangle' })),
     // passage d'un écran à l'autre : souffle d'air + petite note de verre, plus aiguë vers la droite
-    page: (dir = 1) => play(() => { noise(.28, dir > 0 ? 700 : 2400, dir > 0 ? 2600 : 700, .022); tone(dir > 0 ? 880 : 660, dir > 0 ? 1320 : 990, .18, { gain: .022, delay: .05 }); tone(dir > 0 ? 1760 : 1320, 0, .22, { gain: .009, delay: .1 }); }),
+    // changement de page : une seule petite note douce, rien d'autre
+    page: (dir = 1) => play(() => tone(dir > 0 ? 880 : 740, dir > 0 ? 1040 : 880, .09, { gain: .016 })),
     tab: () => play(() => { tone(990, 1480, .09, { gain: .02 }); tone(1980, 0, .12, { gain: .007, delay: .04 }); }),
     toggleOn: () => play(() => { tone(660, 0, .07, { gain: .03, type: 'triangle' }); tone(990, 0, .1, { gain: .03, type: 'triangle', delay: .07 }); }),
     toggleOff: () => play(() => { tone(990, 0, .07, { gain: .028, type: 'triangle' }); tone(620, 0, .1, { gain: .028, type: 'triangle', delay: .07 }); }),

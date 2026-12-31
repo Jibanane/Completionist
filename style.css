@@ -1320,6 +1320,6 @@ button, a, .card, .tile, .ach { -webkit-tap-highlight-color: transparent; }
 .empty-start h3 { margin: 6px 0 8px; font-size: 20px; }
 .empty-start p { color: var(--muted); margin: 0 auto 18px; max-width: 340px; line-height: 1.5; }
 .empty-start .big { font-size: 46px; }
-#view-gallery.is-empty #showcase, #view-gallery.is-empty .sidebar, #view-gallery.is-empty .toolbar { display: none; }
+#view-gallery.is-empty .sidebar, #view-gallery.is-empty .toolbar { display: none; }
 #view-gallery.is-empty .collection-layout { display: block; }
 #view-gallery.is-empty .empty-start { margin-top: 14px; }
