@@ -1323,3 +1323,16 @@ button, a, .card, .tile, .ach { -webkit-tap-highlight-color: transparent; }
 #view-gallery.is-empty .sidebar, #view-gallery.is-empty .toolbar { display: none; }
 #view-gallery.is-empty .collection-layout { display: block; }
 #view-gallery.is-empty .empty-start { margin-top: 14px; }
+
+/* v4.26 — listes à demander */
+.wish { margin-top: 18px; padding: 14px 16px; border-radius: 16px; }
+.wish-head { display: flex; flex-direction: column; gap: 3px; margin-bottom: 10px; font-size: 14px; }
+.wish-head .faint { font-size: 12.5px; }
+.wish-add { display: flex; gap: 8px; }
+.wish-add .input { flex: 1; min-width: 0; }
+.wish-list { list-style: none; margin: 10px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.wish-list li { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 10px; background: var(--w55); font-size: 14px; }
+.wish-list li > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.wish-list li.ok { background: color-mix(in srgb, #4caf7a 14%, var(--w55)); }
+.wish-list li .faint, .wish-list li .link { font-size: 12.5px; white-space: nowrap; }
+.wish-x { border: 0; background: none; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; padding: 0 2px; }

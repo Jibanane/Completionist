@@ -777,6 +777,7 @@ async function renderManualForm() {
       ${window.CLOUD_FIND_CONDITIONS ? '<button class="btn ghost small" id="mfFind" style="margin-top:10px">✨ Chercher les conditions sur internet</button><div class="mf-sources" id="mfSources"></div>' : ''}
       <div class="mf-chips"><span class="faint">Listes prêtes :</span>${state.presets.map(p => `<button class="chip-btn" data-p="${esc(p.id)}">${esc(p.name.replace('The Legend of Zelda: ', 'Zelda '))}</button>`).join('')}</div>
       <button class="btn" id="mfAdd" style="margin-top:14px">＋ Ajouter à ma collection</button>
+      <div class="wish glass" id="wishBox"></div>
     </div>
     <div class="mf-right">
       <div class="mf-art" id="mfArt"><span class="faint">L'image du jeu apparaîtra ici</span></div>
@@ -818,6 +819,7 @@ async function renderManualForm() {
     searchArt();
   });
   $$('.chip-btn', root).forEach(b => b.addEventListener('click', () => usePreset(state.presets.find(p => p.id === b.dataset.p))));
+  renderWishlist();
   $('#mfFind')?.addEventListener('click', async e => {
     const btn = e.currentTarget, name = nameEl.value.trim();
     if (!name) return toast("Tape d'abord le nom du jeu", 'err');
@@ -850,6 +852,36 @@ async function renderManualForm() {
 }
 
 // ---------- librairie (ajout en 1 clic) ----------
+// ---------- jeux dont tu veux une liste prête : tu les notes ici, tu copies, tu les envoies à Claude ----------
+const wish = {
+  get: () => { try { return JSON.parse(localStorage.getItem('wishPresets') || '[]'); } catch { return []; } },
+  set: list => localStorage.setItem('wishPresets', JSON.stringify(list)),
+};
+function renderWishlist() {
+  const box = $('#wishBox'); if (!box) return;
+  const list = wish.get();
+  const ready = name => { const n = normName(name); return (state.presets || []).find(p => [p.name, ...(p.aliases || [])].some(a => { const x = normName(a); return n === x || n.includes(x) || (n.length >= 4 && x.includes(n)); })); };
+  box.innerHTML = `
+    <div class="wish-head"><b>📝 Listes à demander</b><span class="faint">Note les jeux pour lesquels tu veux une liste de 100 % toute prête.</span></div>
+    <div class="wish-add"><input class="input" id="wishName" placeholder="Nom du jeu" autocomplete="off"><button class="btn small" id="wishAdd">Ajouter</button></div>
+    <ul class="wish-list">${list.map((n, i) => { const p = ready(n); return `<li class="${p ? 'ok' : ''}"><span>${esc(n)}</span>${p ? `<button class="link" data-use="${esc(p.id)}">✓ liste prête, l'utiliser</button>` : '<span class="faint">en attente</span>'}<button class="wish-x" data-i="${i}" title="Retirer">×</button></li>`; }).join('') || '<li class="faint">Aucun jeu pour l\'instant.</li>'}</ul>
+    ${list.some(n => !ready(n)) ? '<button class="btn ghost small" id="wishCopy">Copier la demande pour Claude</button>' : ''}`;
+  const add = () => {
+    const v = $('#wishName').value.trim().slice(0, 100); if (!v) return;
+    const l = wish.get(); if (!l.some(x => normName(x) === normName(v))) l.push(v);
+    wish.set(l); sfx.pop(); renderWishlist(); $('#wishName')?.focus();
+  };
+  $('#wishAdd').addEventListener('click', add);
+  $('#wishName').addEventListener('keydown', e => { if (e.key === 'Enter') add(); });
+  $$('.wish-x', box).forEach(b => b.addEventListener('click', () => { const l = wish.get(); l.splice(Number(b.dataset.i), 1); wish.set(l); sfx.tick(); renderWishlist(); }));
+  $$('[data-use]', box).forEach(b => b.addEventListener('click', () => { const p = state.presets.find(x => x.id === b.dataset.use); if (p) { $('#mfName').value = p.name; $('#mfName').dispatchEvent(new Event('input')); $('#mfUse')?.click(); window.scrollTo({ top: 0, behavior: 'smooth' }); } }));
+  $('#wishCopy')?.addEventListener('click', async () => {
+    const todo = wish.get().filter(n => !ready(n));
+    const text = `Ajoute des listes de 100 % préfaites au tracker pour : ${todo.join(', ')}`;
+    try { await navigator.clipboard.writeText(text); toast('Demande copiée : colle-la à Claude', 'ok'); } catch { toast('Copie refusée par le navigateur', 'err'); }
+  });
+}
+
 async function loadLibrary() {
   // version web : Steam / Rétro ne listent que les jeux tests, donc visibles seulement en mode dev
   const webOnly = state.config?.cloud && !devMode.on();
