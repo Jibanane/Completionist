@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Completionist">
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#c3d1de">
+  <title>Completionist · Tracker de 100% Steam</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏆</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=Nunito:wght@300;400;600;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="bg-orbs" aria-hidden="true"><i></i><i></i><i></i></div>
+
+  <header class="topbar glass">
+    <div class="brand">
+      <span class="brand-mark">100<small>%</small></span>
+      <span class="brand-name">Completionist</span>
+    </div>
+    <nav class="nav liquid" id="nav">
+      <button data-view="gallery" class="active">Collection</button>
+      <button data-view="library">Ajouter<span class="long"> des jeux</span></button>
+      <button data-view="feed">Feed</button>
+      <button data-view="journal">Journal</button>
+      <button data-view="settings">Réglages</button>
+    </nav>
+    <div class="top-actions">
+      <button class="round-btn" id="soundToggle" title="Effets sonores">🔊</button>
+      <button class="round-btn" id="themeToggle" title="Mode sombre / clair">☾</button>
+    </div>
+    <div class="profile" id="profile"></div>
+  </header>
+
+  <div class="demo-banner glass hidden" id="demoBanner">
+    Mode démo : ce sont des jeux fictifs. <button class="link" data-goto="settings">Connecte ton compte Steam</button> pour voir ta vraie librairie.
+  </div>
+
+  <main>
+    <!-- COLLECTION -->
+    <section class="view" id="view-gallery">
+      <div class="showcase glass" id="showcase"></div>
+      <div class="collection-layout">
+        <aside class="sidebar">
+          <div class="side-block glass">
+            <div class="side-title">Catégories</div>
+            <div class="wheel" id="catWheel"></div>
+            <div class="side-hint">Fais défiler ou clique</div>
+          </div>
+          <div class="side-block glass">
+            <div class="side-title">Trier par</div>
+            <div class="wheel small" id="sortWheel"></div>
+          </div>
+        </aside>
+        <div class="collection-main">
+          <div class="toolbar">
+            <h2 class="toolbar-title">Ta collection <span id="collectionCount" class="faint"></span></h2>
+            <div class="toolbar-right">
+              <input class="search" id="gallerySearch" placeholder="Rechercher un jeu…">
+              <button class="btn ghost" id="syncAll" title="Resynchroniser avec Steam et RetroAchievements">⟳ Synchroniser</button>
+            </div>
+          </div>
+          <div id="gallery"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- LIBRAIRIE -->
+    <section class="view hidden" id="view-library">
+      <div class="section-head">
+        <div>
+          <h1>Ajouter des jeux</h1>
+          <p class="muted">Un clic sur <b>＋</b> pour suivre un jeu : ses succès sont scannés automatiquement.</p>
+        </div>
+        <div class="toolbar-right">
+          <div class="segmented liquid" id="librarySource">
+            <button data-src="steam" class="active">Steam</button>
+            <button data-src="ra">RetroAchievements</button>
+            <button data-src="manual">Console</button>
+          </div>
+          <input class="search" id="librarySearch" placeholder="Rechercher…">
+        </div>
+      </div>
+      <div class="library" id="library"></div>
+    </section>
+
+    <!-- FEED -->
+    <section class="view hidden" id="view-feed">
+      <div class="section-head">
+        <div>
+          <h1>Feed</h1>
+          <p class="muted">Ton journal d'avancement. Les amis et les channels par jeu arriveront avec la version en ligne.</p>
+        </div>
+      </div>
+      <div class="feed-layout">
+        <div id="feedComposer"></div>
+        <div id="feed" class="feed"></div>
+      </div>
+    </section>
+
+    <!-- JOURNAL -->
+    <section class="view hidden" id="view-journal">
+      <div class="section-head">
+        <div>
+          <h1>Journal</h1>
+          <p class="muted">Tes reviews de jeux et de 100 %, façon carnet.</p>
+        </div>
+      </div>
+      <div id="journal" class="journal"></div>
+    </section>
+
+    <!-- RÉGLAGES -->
+    <section class="view hidden" id="view-settings">
+      <div class="section-head"><div><h1>Réglages</h1></div></div>
+      <div id="settings" class="settings"></div>
+    </section>
+  </main>
+
+  <!-- FICHE JEU -->
+  <div class="modal-root hidden" id="modalRoot">
+    <div class="modal-backdrop" id="modalBackdrop"></div>
+    <div class="modal" id="modal" role="dialog" aria-modal="true">
+      <button class="modal-close" id="modalClose" aria-label="Fermer">✕</button>
+      <div class="modal-scroll" id="modalScroll">
+        <div class="modal-hero" id="modalHero"></div>
+        <div class="modal-head" id="modalHead"></div>
+        <nav class="tabs liquid" id="tabs">
+          <button data-tab="achievements" class="active">Succès</button>
+          <button data-tab="missable">Ratables</button>
+          <button data-tab="friends">Amis</button>
+          <button data-tab="posts">Posts</button>
+          <button data-tab="review">Review</button>
+        </nav>
+        <div class="tab-body" id="tabBody"></div>
+      </div>
+    </div>
+  </div>
+
+  <canvas id="confetti" class="confetti"></canvas>
+  <div class="toasts" id="toasts"></div>
+  <script src="demo.js"></script>
+  <script src="presets.js"></script>
+  <script>window.CLOUD_LOCAL_ONLY = true;</script>
+  <script src="cloud.js"></script>
+  <script src="icons.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "name": "Completionist · Tracker de 100 %",
+  "short_name": "Completionist",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#c3d1de",
+  "theme_color": "#c3d1de",
+  "icons": [{ "src": "icon.png", "sizes": "512x512", "type": "image/png" }]
+}
