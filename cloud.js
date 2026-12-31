@@ -16,6 +16,9 @@
   const loadLocal = () => { try { const d = JSON.parse(localStorage.getItem(LS) || 'null'); if (d) { games = d.games || {}; posts = d.posts || []; config = d.config || {}; } return true; } catch { return false; } };
   let lsTimer = null;
   const saveLocal = () => { clearTimeout(lsTimer); lsTimer = setTimeout(() => { try { localStorage.setItem(LS, JSON.stringify({ games, posts, config })); } catch (e) { window.toast?.("Pas pu enregistrer sur ce téléphone", 'err'); } }, 300); };
+  // iPhone : on enregistre tout de suite quand l'app passe en arrière-plan ou se ferme
+  const flushLocal = () => { if (saved !== 'local' || !lsTimer) return; clearTimeout(lsTimer); lsTimer = 0; try { localStorage.setItem(LS, JSON.stringify({ games, posts, config })); } catch {} };
+  addEventListener('pagehide', flushLocal); document.addEventListener('visibilitychange', () => { if (document.hidden) flushLocal(); });
   window.CLOUD_EXPORT = () => JSON.stringify({ games: Object.fromEntries(Object.entries(games).filter(([id]) => !isFake(id))), posts, config });
   const clone = o => JSON.parse(JSON.stringify(o));
 

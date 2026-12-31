@@ -79,6 +79,12 @@ const sfx = (() => {
     enabled: on,
     toggle() { localStorage.setItem('sound', on() ? 'off' : 'on'); return on(); },
     tick: () => play(() => tone(2400, 1800, .035, { gain: .025, type: 'triangle' })),
+    // passage d'un écran à l'autre : souffle d'air + petite note de verre, plus aiguë vers la droite
+    page: (dir = 1) => play(() => { noise(.28, dir > 0 ? 700 : 2400, dir > 0 ? 2600 : 700, .022); tone(dir > 0 ? 880 : 660, dir > 0 ? 1320 : 990, .18, { gain: .022, delay: .05 }); tone(dir > 0 ? 1760 : 1320, 0, .22, { gain: .009, delay: .1 }); }),
+    tab: () => play(() => { tone(990, 1480, .09, { gain: .02 }); tone(1980, 0, .12, { gain: .007, delay: .04 }); }),
+    toggleOn: () => play(() => { tone(660, 0, .07, { gain: .03, type: 'triangle' }); tone(990, 0, .1, { gain: .03, type: 'triangle', delay: .07 }); }),
+    toggleOff: () => play(() => { tone(990, 0, .07, { gain: .028, type: 'triangle' }); tone(620, 0, .1, { gain: .028, type: 'triangle', delay: .07 }); }),
+    check: () => play(() => { tone(784, 1175, .08, { gain: .03 }); tone(1568, 0, .16, { gain: .014, delay: .06 }); }),
     hover: () => play(() => tone(1500, 1700, .03, { gain: .012 })),
     pop: () => play(() => { tone(320, 880, .11, { gain: .07 }); tone(1320, 1760, .08, { gain: .02, delay: .05 }); }),
     open: () => play(() => { noise(.42, 350, 2600, .045); tone(523, 784, .25, { gain: .035, delay: .12 }); tone(1046, 1568, .3, { gain: .018, delay: .2 }); }),
@@ -361,18 +367,33 @@ $('#themeToggle').addEventListener('click', () => { applyTheme(document.document
 $('#soundToggle').addEventListener('click', () => { const on = sfx.toggle(); $('#soundToggle').textContent = on ? '🔊' : '🔇'; if (on) sfx.pop(); });
 
 // ---------- navigation ----------
-function setView(view) {
+const VIEWS = ['gallery', 'library', 'feed', 'journal', 'settings'];
+let viewTimer = 0;
+function setView(view, { fromNav = false } = {}) {
+  const prev = state.view;
   state.view = view;
   setActive($('#nav'), $(`#nav [data-view="${view}"]`));
+  if (fromNav && prev !== view) {
+    // la pastille part tout de suite ; le nouvel écran se construit une fois qu'elle a pris son élan
+    sfx.page(VIEWS.indexOf(view) >= VIEWS.indexOf(prev) ? 1 : -1);
+    clearTimeout(viewTimer);
+    viewTimer = setTimeout(() => { if (state.view === view) showView(view, VIEWS.indexOf(view) >= VIEWS.indexOf(prev) ? 1 : -1); }, mobileMQ.matches ? 170 : 90);
+    return;
+  }
+  showView(view, 0);
+}
+function showView(view, dir) {
   $$('.view').forEach(v => v.classList.toggle('hidden', v.id !== 'view-' + view));
+  const el = $('#view-' + view);
+  if (dir && el && !reduceMotion()) el.animate([{ opacity: 0, transform: `translateX(${dir * 18}px)` }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
   if (view === 'gallery') renderGallery();
   if (view === 'library') loadLibrary();
   if (view === 'feed') renderFeed();
   if (view === 'journal') renderJournal();
   if (view === 'settings') renderSettings();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  window.scrollTo({ top: 0, behavior: dir ? 'auto' : 'smooth' });
 }
-$('#nav').addEventListener('click', e => { const b = e.target.closest('button[data-view]'); if (b) { sfx.tick(); setView(b.dataset.view); } });
+$('#nav').addEventListener('click', e => { const b = e.target.closest('button[data-view]'); if (b) setView(b.dataset.view, { fromNav: true }); });
 document.addEventListener('click', e => { const g = e.target.closest('[data-goto]'); if (g) setView(g.dataset.goto); });
 
 function renderProfile() {
@@ -397,10 +418,19 @@ function renderProfile() {
 // ---------- vitrine des 100 % ----------
 // vitrine : défilement horizontal à la molette (un jeu par cran) et en glissant, calé sur chaque jeu
 function shelfScroll(shelf) {
+  // la 1re carte s'aligne sur le titre « Vitrine », et chaque cran de défilement aussi
+  const alignPad = () => {
+    const title = shelf.parentElement?.querySelector('.shelf-title');
+    const pad = title ? Math.round(title.getBoundingClientRect().left - shelf.getBoundingClientRect().left) : 0;
+    if (pad > 0) { shelf.style.paddingLeft = pad + 'px'; shelf.style.scrollPaddingLeft = pad + 'px'; }
+    else shelf.style.scrollPaddingLeft = getComputedStyle(shelf).paddingLeft;
+  };
+  alignPad(); requestAnimationFrame(alignPad); setTimeout(alignPad, 400); addEventListener('resize', alignPad);
+  shelf.addEventListener('touchstart', alignPad, { passive: true, once: true });
   shelf.scrollLeft = 0;
   const max = () => shelf.scrollWidth - shelf.clientWidth;
   const stops = () => {
-    const first = shelf.children[0]?.offsetLeft || 0;
+    const first = shelf.children[0]?.offsetLeft || 0; // (la 1re carte = position 0)
     const list = [...shelf.children].map(it => Math.min(max(), Math.max(0, it.offsetLeft - first)));
     return [...new Set(list)];
   };
@@ -573,7 +603,7 @@ let catWheel = null, sortWheel = null, spyLock = 0;
 
 // mode développeur : uniquement les jeux fictifs ; mode normal : uniquement tes vrais jeux
 // (sans compte Steam connecté, la démo garde ses jeux fictifs visibles)
-const scopeName = () => devMode.on() ? 'fake' : state.config?.demo ? 'all' : 'real';
+const scopeName = () => devMode.on() ? 'fake' : (state.config?.demo && !state.config?.cloud) ? 'all' : 'real';
 const inScope = g => { const sc = scopeName(); return sc === 'all' || (sc === 'fake') === !!g.fake; };
 async function seedFakes() {
   const have = new Set((state.allGames || []).map(g => g.appid));
@@ -628,6 +658,7 @@ function cardEl(g, idx) {
   return card;
 }
 function renderGallery({ showcase = true } = {}) {
+  $('#view-gallery').classList.toggle('is-empty', !!state.config?.cloud && !state.games.length);
   if (showcase) renderShowcase();
   const root = $('#gallery');
   const groups = groupedGames();
@@ -635,7 +666,10 @@ function renderGallery({ showcase = true } = {}) {
   $('#collectionCount').textContent = state.games.length ? `· ${shown}` : '';
   root.innerHTML = '';
   if (!state.games.length) {
-    root.innerHTML = `<div class="empty"><h3>Ta collection est vide</h3><p>Ajoute tes jeux Steam ou RetroAchievements en un clic.</p><br><button class="btn" data-goto="library">＋ Ajouter des jeux</button></div>`;
+    root.innerHTML = state.config?.cloud
+      ? `<div class="empty empty-start glass"><div class="big">🎮</div><h3>Ta collection est vide</h3><p>Ajoute ton premier jeu console : l'image et les conditions du 100 % sont trouvées pour toi, tu n'as plus qu'à cocher.</p><button class="btn" id="startManual">＋ Ajouter un jeu console</button></div>`
+      : `<div class="empty"><h3>Ta collection est vide</h3><p>Ajoute tes jeux Steam ou RetroAchievements en un clic.</p><br><button class="btn" data-goto="library">＋ Ajouter des jeux</button></div>`;
+    $('#startManual')?.addEventListener('click', () => { state.librarySource = 'manual'; setActive($('#librarySource'), $('#librarySource [data-src="manual"]')); setView('library', { fromNav: true }); });
   } else if (!shown) {
     root.innerHTML = `<div class="empty"><h3>Aucun jeu trouvé</h3><p>Change ta recherche.</p></div>`;
   }
@@ -816,6 +850,10 @@ async function renderManualForm() {
 
 // ---------- librairie (ajout en 1 clic) ----------
 async function loadLibrary() {
+  // version web : Steam / Rétro ne listent que les jeux tests, donc visibles seulement en mode dev
+  const webOnly = state.config?.cloud && !devMode.on();
+  $$('#librarySource [data-src="steam"], #librarySource [data-src="ra"]').forEach(b => b.classList.toggle('hidden', webOnly));
+  if (webOnly && state.librarySource !== 'manual') { state.librarySource = 'manual'; setActive($('#librarySource'), $('#librarySource [data-src="manual"]')); }
   liquid($('#librarySource'));
   const src = state.librarySource;
   const root = $('#library');
@@ -830,7 +868,7 @@ async function loadLibrary() {
 }
 $('#librarySource').addEventListener('click', e => {
   const b = e.target.closest('button[data-src]'); if (!b) return;
-  state.librarySource = b.dataset.src; setActive($('#librarySource'), b); sfx.tick(); loadLibrary();
+  state.librarySource = b.dataset.src; setActive($('#librarySource'), b); sfx.tab(); loadLibrary();
 });
 function renderLibrary() {
   const src = state.librarySource;
@@ -1170,7 +1208,7 @@ function fillHead(g) {
 $('#tabs').addEventListener('click', e => {
   const b = e.target.closest('button[data-tab]'); if (!b || !state.current) return;
   state.tab = b.dataset.tab;
-  setActive($('#tabs'), b); sfx.tick();
+  setActive($('#tabs'), b); sfx.tab();
   renderTab();
 });
 // depuis une case : ouvre l'onglet Succès, déroule le succès et le fait briller
@@ -1910,9 +1948,9 @@ function renderSettings() {
         <li>Pour voir les amis, leur profil doit aussi être public.</li>
       </ol>
     </div>`;
-  $('#hexToggle').addEventListener('change', e => { applyHex(e.target.checked); sfx.tick(); });
-  $('#deepToggle').addEventListener('change', e => { applyDeep(e.target.checked); sfx.tick(); });
-  $('#devToggle').addEventListener('change', e => { devMode.set(e.target.checked); sfx.tick(); });
+  $('#hexToggle').addEventListener('change', e => { applyHex(e.target.checked); e.target.checked ? sfx.toggleOn() : sfx.toggleOff(); });
+  $('#deepToggle').addEventListener('change', e => { applyDeep(e.target.checked); e.target.checked ? sfx.toggleOn() : sfx.toggleOff(); });
+  $('#devToggle').addEventListener('change', e => { devMode.set(e.target.checked); e.target.checked ? sfx.toggleOn() : sfx.toggleOff(); });
   $$('.icon-style').forEach(el => el.addEventListener('click', async () => {
     await api('/config', { method: 'POST', body: { iconStyle: el.dataset.style } });
     state.config.iconStyle = el.dataset.style;
@@ -2087,16 +2125,16 @@ placeNav();
     state.config = await api('/config');
     renderProfile();
     await loadGames({ celebrate: false });
-    if (state.config.demo && !state.games.some(g => !isRa(g)) && !localStorage.getItem('demoSeeded')) {
+    if (state.config.demo && !state.config.cloud && !state.games.some(g => !isRa(g)) && !localStorage.getItem('demoSeeded')) {
       localStorage.setItem('demoSeeded', '1');
       for (const id of [9000001, 9000002, 9000003, 9000004, 9000005]) await api('/games/' + id, { method: 'POST', body: {} });
     }
     // démo : quelques jeux 100 % en plus pour voir la vitrine défiler
-    if (state.config.demo && !localStorage.getItem('demoSeeded2')) {
+    if (state.config.demo && !state.config.cloud && !localStorage.getItem('demoSeeded2')) {
       localStorage.setItem('demoSeeded2', '1');
       for (const id of [9000008, 9000009, 9000010, 9000011, 9000012]) if (!state.games.some(g => g.appid === id)) await api('/games/' + id, { method: 'POST', body: {} }).catch(() => {});
     }
-    if (state.config.raDemo && !state.games.some(isRa) && !localStorage.getItem('raSeeded')) {
+    if (state.config.raDemo && !state.config.cloud && !state.games.some(isRa) && !localStorage.getItem('raSeeded')) {
       localStorage.setItem('raSeeded', '1');
       for (const id of [1000090001, 1000090002]) await api('/games/' + id, { method: 'POST', body: {} }).catch(() => {});
     }

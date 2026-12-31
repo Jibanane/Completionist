@@ -1302,3 +1302,24 @@ button, a, .card, .tile, .ach { -webkit-tap-highlight-color: transparent; }
   .modal-root.open .modal-hero img { transform: none; }
   .top-actions { gap: 6px; }
 }
+
+/* v4.25 — pastille liquid glass plus légère (plus de flou recalculé pendant qu'elle glisse) */
+.liquid-pill { backdrop-filter: none; -webkit-backdrop-filter: none; will-change: transform, width;
+  transition: transform .42s cubic-bezier(.3, 1.3, .5, 1), width .42s cubic-bezier(.3, 1.3, .5, 1), height .3s ease, opacity .25s; }
+@media (max-width: 700px) {
+  /* animations infinies qui forcent à repeindre l'écran à chaque image : coupées sur téléphone */
+  .card.complete .card-cover, .shelf-item .card-cover { animation: none !important; }
+  .card.complete .card-cover::after, .shelf-item .card-cover::after { animation: none; opacity: 0; }
+  .gauge.done > i { animation: none; }
+  #modal.glow100 { animation: modalGlowIn 1.1s var(--ease) both; }
+  .card:not(.complete) .plat-shine, .shelf-item .plat-shine, .badge-100 .plat-shine { display: none; }
+  .card { animation: cardIn .3s ease-out both; }
+  @keyframes cardIn { from { opacity: 0; transform: translateY(10px); } }
+}
+.empty-start { text-align: center; padding: 34px 20px; }
+.empty-start h3 { margin: 6px 0 8px; font-size: 20px; }
+.empty-start p { color: var(--muted); margin: 0 auto 18px; max-width: 340px; line-height: 1.5; }
+.empty-start .big { font-size: 46px; }
+#view-gallery.is-empty #showcase, #view-gallery.is-empty .sidebar, #view-gallery.is-empty .toolbar { display: none; }
+#view-gallery.is-empty .collection-layout { display: block; }
+#view-gallery.is-empty .empty-start { margin-top: 14px; }
