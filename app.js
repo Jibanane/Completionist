@@ -878,7 +878,7 @@ async function openGame(appid, fromEl, startTab = 'achievements') {
     state.tab = startTab; state.achFilter = 'all';
     const root = $('#modalRoot'), modal = $('#modal'), backdrop = $('#modalBackdrop'), hero = $('#modalHero');
     const fromCover = fromEl?.querySelector('.card-cover') || null;
-    const motion = fromCover && !reduceMotion();
+    const motion = fromCover && !reduceMotion() && !mobileMQ.matches;
 
     // 1. appui sur la carte + son, et on charge la fiche en parallèle
     sfx.pop();
@@ -906,8 +906,10 @@ async function openGame(appid, fromEl, startTab = 'achievements') {
 
     if (!motion) {
       sfx.open();
-      backdrop.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250 });
-      modal.animate([{ opacity: 0, transform: 'scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: 250 });
+      const mob = mobileMQ.matches;
+      backdrop.animate([{ opacity: 0 }, { opacity: 1 }], { duration: mob ? 300 : 250 });
+      modal.animate(mob ? [{ opacity: 0, transform: 'translateY(40px)' }, { opacity: 1, transform: 'none' }] : [{ opacity: 0, transform: 'scale(.98)' }, { opacity: 1, transform: 'none' }],
+        { duration: mob ? 340 : 250, easing: 'cubic-bezier(.2,.8,.2,1)' });
       root.classList.add('open'); animateRings(modal, () => glow100(g));
       return;
     }
@@ -991,7 +993,7 @@ async function closeGame(opts = {}) {
   const card = state.currentCard && document.contains(state.currentCard) ? state.currentCard.querySelector('.card-cover') : null;
   const modal = $('#modal'), backdrop = $('#modalBackdrop');
   const cardVisible = card && (() => { const r = card.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; })();
-  if (cardVisible && !reduceMotion()) {
+  if (cardVisible && !reduceMotion() && !mobileMQ.matches) {
     // même mouvement que l'ouverture, à l'envers : la fenêtre se referme sur la jaquette qui rejoint sa carte
     const m = modal.getBoundingClientRect(), b = card.getBoundingClientRect();
     const hr = $('#modalHero').getBoundingClientRect();
@@ -1957,6 +1959,112 @@ function liveReload() {
     es.onmessage = e => { if (e.data === 'reload') location.reload(); };
   } catch { /* navigateur sans EventSource */ }
 }
+
+// ---------- musique d'ambiance : lofi lent, accords rêveurs, petite mélodie 8-bit, craquements de vinyle ----------
+// Tout est synthétisé en direct (aucun fichier). Elle ne démarre qu'après un premier toucher (règle des navigateurs).
+const music = (() => {
+  let ctx = null, master = null, echo = null, timer = null, nextT = 0, step = 0, playing = false;
+  const want = () => localStorage.getItem('music') !== 'off';
+  const BPM = 70, S16 = 60 / BPM / 4;
+  const N = n => 440 * Math.pow(2, (n - 69) / 12);
+  // Fmaj7 – Em7 – Dm9 – Cmaj7 (doux et lumineux)
+  const CHORDS = [[53, 57, 60, 64, 69], [52, 55, 59, 62, 67], [50, 57, 60, 64, 65], [48, 55, 59, 62, 64]];
+  const BASS = [41, 40, 38, 36];
+  const PENTA = [72, 74, 76, 79, 81, 84];
+  let noiseBuf = null;
+  function setup() {
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    master = ctx.createGain(); master.gain.value = 0;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600; lp.Q.value = .3;
+    master.connect(lp); lp.connect(ctx.destination);
+    echo = ctx.createDelay(1); echo.delayTime.value = S16 * 3;
+    const fb = ctx.createGain(); fb.gain.value = .32; const eg = ctx.createGain(); eg.gain.value = .5;
+    echo.connect(fb); fb.connect(echo); echo.connect(eg); eg.connect(master);
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    // craquements de vinyle
+    const crackle = ctx.createBuffer(1, ctx.sampleRate * 4, ctx.sampleRate), c = crackle.getChannelData(0);
+    for (let i = 0; i < c.length; i++) c[i] = Math.random() < .0009 ? (Math.random() * 2 - 1) * .8 : (Math.random() * 2 - 1) * .015;
+    const cs = ctx.createBufferSource(); cs.buffer = crackle; cs.loop = true;
+    const cg = ctx.createGain(); cg.gain.value = .09; const ch = ctx.createBiquadFilter(); ch.type = 'highpass'; ch.frequency.value = 1200;
+    cs.connect(ch); ch.connect(cg); cg.connect(master); cs.start();
+  }
+  function keys(t, notes, dur, vel) {
+    for (const n of notes) for (const [type, mul, g] of [['sine', 1, .05], ['triangle', 2, .012]]) {
+      const o = ctx.createOscillator(), v = ctx.createGain();
+      o.type = type; o.frequency.value = N(n) * mul; o.detune.value = (Math.random() - .5) * 10;
+      v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(g * vel, t + .03); v.gain.exponentialRampToValueAtTime(.0001, t + dur);
+      o.connect(v); v.connect(master); o.start(t); o.stop(t + dur + .05);
+    }
+  }
+  function bass(t, n, dur) {
+    const o = ctx.createOscillator(), v = ctx.createGain(); o.type = 'sine'; o.frequency.value = N(n);
+    v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(.16, t + .02); v.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    o.connect(v); v.connect(master); o.start(t); o.stop(t + dur + .05);
+  }
+  function kick(t) {
+    const o = ctx.createOscillator(), v = ctx.createGain(); o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(42, t + .18);
+    v.gain.setValueAtTime(.32, t); v.gain.exponentialRampToValueAtTime(.0001, t + .32);
+    o.connect(v); v.connect(master); o.start(t); o.stop(t + .35);
+  }
+  function hiss(t, dur, freq, gain, type = 'highpass') {
+    const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), v = ctx.createGain();
+    s.buffer = noiseBuf; f.type = type; f.frequency.value = freq; f.Q.value = type === 'bandpass' ? 1.2 : .5;
+    v.gain.setValueAtTime(gain, t); v.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    s.connect(f); f.connect(v); v.connect(master); s.start(t, Math.random()); s.stop(t + dur + .02);
+  }
+  function chip(t, n, dur) {
+    const o = ctx.createOscillator(), v = ctx.createGain(), f = ctx.createBiquadFilter();
+    o.type = 'square'; o.frequency.value = N(n); f.type = 'lowpass'; f.frequency.value = 1900;
+    v.gain.setValueAtTime(0, t); v.gain.linearRampToValueAtTime(.022, t + .01); v.gain.exponentialRampToValueAtTime(.0001, t + dur);
+    o.connect(f); f.connect(v); v.connect(master); v.connect(echo); o.start(t); o.stop(t + dur + .05);
+  }
+  function schedule() {
+    while (nextT < ctx.currentTime + .4) {
+      const bar = Math.floor(step / 16) % 4, s16 = step % 16, t = nextT + (s16 % 2 ? S16 * .16 : 0); // léger swing
+      if (s16 === 0) { keys(t, CHORDS[bar], S16 * 14, 1); bass(t, BASS[bar], S16 * 6); }
+      if (s16 === 10) keys(t, CHORDS[bar].slice(1, 4), S16 * 5, .55);
+      if (s16 === 8) bass(t, BASS[bar] + (bar % 2 ? 7 : 12), S16 * 5);
+      if (s16 === 0 || s16 === 7 || s16 === 10) kick(t);
+      if (s16 === 4 || s16 === 12) hiss(t, .18, 1800, .05, 'bandpass');
+      if (s16 % 2 === 0) hiss(t, .05, 7000, s16 % 4 ? .012 : .02);
+      // petite mélodie 8-bit, une mesure sur deux
+      if ((Math.floor(step / 16) % 8) >= 4 && [0, 3, 6, 8, 11, 14].includes(s16) && Math.random() < .8) chip(t, PENTA[(bar * 2 + s16) % PENTA.length], S16 * 2.5);
+      nextT += S16; step++;
+    }
+  }
+  function start() {
+    if (playing) return;
+    try { if (!ctx) setup(); } catch { return; }
+    ctx.resume(); playing = true;
+    nextT = ctx.currentTime + .1;
+    master.gain.cancelScheduledValues(ctx.currentTime);
+    master.gain.setValueAtTime(master.gain.value, ctx.currentTime);
+    master.gain.linearRampToValueAtTime(.55, ctx.currentTime + 3);
+    timer = setInterval(schedule, 120); schedule();
+    $('#musicToggle')?.classList.toggle('off', false);
+  }
+  function stop() {
+    if (!playing) return;
+    playing = false; clearInterval(timer);
+    master.gain.cancelScheduledValues(ctx.currentTime);
+    master.gain.setValueAtTime(master.gain.value, ctx.currentTime);
+    master.gain.linearRampToValueAtTime(0, ctx.currentTime + .8);
+    setTimeout(() => { if (!playing) ctx.suspend(); }, 900);
+    $('#musicToggle')?.classList.toggle('off', true);
+  }
+  $('#musicToggle')?.classList.toggle('off', !want());
+  $('#musicToggle')?.addEventListener('click', e => {
+    e.stopPropagation();
+    if (playing) { localStorage.setItem('music', 'off'); stop(); toast('Musique coupée'); }
+    else { localStorage.setItem('music', 'on'); start(); toast('Musique : lofi chill ♫'); }
+  });
+  // premier toucher n'importe où : la musique démarre si elle est activée
+  const first = e => { if (e.target.closest && e.target.closest('#musicToggle')) return removeEventListener('pointerdown', first, true); if (want()) start(); removeEventListener('pointerdown', first, true); };
+  addEventListener('pointerdown', first, true);
+  document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend(); else if (playing) ctx.resume(); });
+  return { start, stop, playing: () => playing };
+})();
 
 // ---------- mobile : menu en barre d'onglets en bas de l'écran ----------
 const mobileMQ = matchMedia('(max-width: 700px)');
