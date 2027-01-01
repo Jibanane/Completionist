@@ -702,13 +702,15 @@ function scrollToSection(id) {
   else toast('Aucun jeu dans cette catégorie pour l\'instant.');
 }
 // la roue suit la section visible pendant que tu fais défiler la page
-window.addEventListener('scroll', () => {
+let spyRaf = 0;
+window.addEventListener('scroll', () => { if (!spyRaf) spyRaf = requestAnimationFrame(() => { spyRaf = 0; spyScroll(); }); }, { passive: true });
+function spyScroll() {
   if (state.view !== 'gallery' || !catWheel || Date.now() < spyLock) return;
   const secs = $$('#gallery .section');
   let current = 'all';
   for (const s of secs) if (s.getBoundingClientRect().top < 160) current = s.id.slice(4);
   if (catWheel.value !== current) catWheel.set(current);
-}, { passive: true });
+}
 $('#gallerySearch').addEventListener('input', e => { state.search = e.target.value; renderGallery({ showcase: false }); });
 $('#syncAll').addEventListener('click', async e => {
   const btn = e.currentTarget; btn.disabled = true; btn.textContent = '⟳ Synchronisation…';
@@ -2136,6 +2138,16 @@ const music = (() => {
   document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend(); else if (playing) ctx.resume(); });
   return { start, stop, playing: () => playing };
 })();
+
+// ---------- pas de zoom sur la page (Safari ignore parfois user-scalable=no) ----------
+['gesturestart', 'gesturechange', 'gestureend'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false }));
+document.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+let lastTouchEnd = 0;
+document.addEventListener('touchend', e => {
+  const now = Date.now();
+  if (now - lastTouchEnd < 300 && !e.target.closest('input, textarea, select')) e.preventDefault(); // double appui
+  lastTouchEnd = now;
+}, { passive: false });
 
 // ---------- mobile : menu en barre d'onglets en bas de l'écran ----------
 const mobileMQ = matchMedia('(max-width: 700px)');
